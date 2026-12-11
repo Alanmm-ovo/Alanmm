@@ -604,6 +604,20 @@ button { font-family: inherit; cursor: pointer; }
 .notes__state { grid-column: 1 / -1; margin: 0; padding: 30px 0; font-size: 12px; letter-spacing: 1px; color: rgba(255,194,220,.42); }
 .notes__state--err { color: var(--pink); }
 .notes__more { grid-column: 1 / -1; margin: 4px 0 0; font-family: var(--pixel); font-size: 8px; letter-spacing: 1px; color: rgba(255,194,220,.3); }
+.notes__pager {
+  grid-column: 1 / -1; display: flex; align-items: center; justify-content: center;
+  gap: 16px; margin-top: 26px; padding-top: 22px;
+  border-top: 1px dashed rgba(242,111,168,.22);
+}
+.pager__btn {
+  padding: 8px 14px; font-family: var(--pixel); font-size: 9px; letter-spacing: 1px;
+  color: var(--pink-hot); background: transparent;
+  border: 1px solid rgba(242,111,168,.45); cursor: pointer;
+  transition: background .2s, color .2s, border-color .2s;
+}
+.pager__btn:hover:not(:disabled) { background: var(--pink); border-color: var(--pink); color: var(--white); }
+.pager__btn:disabled { opacity: .3; cursor: not-allowed; }
+.pager__info { font-family: var(--pixel); font-size: 9px; letter-spacing: 1px; color: rgba(255,194,220,.6); white-space: nowrap; }
 
 /* ---------- 响应式 ---------- */
 @media (max-width: 860px) {

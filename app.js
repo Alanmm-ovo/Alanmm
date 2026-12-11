@@ -173,7 +173,8 @@
   const SB_BUCKET = sbCfg.bucket || "note-images";
   const MAX_IMG = 8 * 1024 * 1024;   // 原图上限 8MB，压缩后再上传
   const IMG_EDGE = 1600;             // 长边最大像素
-  const NOTE_LIMIT = 30;             // 每次读取条数，多留言也不卡
+  const NOTE_LIMIT = 30;             // 每页条数，多留言也不卡
+  let notePage = 1;                  // 当前页码
 
   function sbBase() { return String(sbCfg.url).replace(/\/+$/, ""); }
   function sbUrl(path) { return sbBase() + "/rest/v1/" + path; }
@@ -212,22 +213,44 @@
       '<p class="note__text">' + esc(row.content) + "</p>" + img + "</article>";
   }
 
-  async function loadMessages() {
+  function pagerHtml(page, totalPages) {
+    const prevDisabled = page <= 1 ? " disabled" : "";
+    const nextDisabled = page >= totalPages ? " disabled" : "";
+    return '<div class="notes__pager">' +
+      '<button type="button" class="pager__btn" data-page="prev"' + prevDisabled + " aria-label=\"上一页\">‹ 上一页</button>" +
+      '<span class="pager__info">第 ' + page + " / " + totalPages + " 页</span>" +
+      '<button type="button" class="pager__btn" data-page="next"' + nextDisabled + " aria-label=\"下一页\">下一页 ›</button>" +
+      "</div>";
+  }
+
+  async function loadMessages(page) {
     const list = $("#noteList");
     if (!list || !sbReady) return;
+    notePage = Math.max(1, Number(page) || 1);
     list.innerHTML = '<p class="notes__state">正在读取留言…</p>';
     try {
-      const res = await fetch(sbUrl(SB_TABLE + "?select=*&order=created_at.desc&limit=" + NOTE_LIMIT), {
-        headers: sbHeaders()
+      const offset = (notePage - 1) * NOTE_LIMIT;
+      const qs = SB_TABLE + "?select=*&order=created_at.desc&limit=" + NOTE_LIMIT + "&offset=" + offset;
+      const res = await fetch(sbUrl(qs), {
+        headers: sbHeaders({ "Prefer": "count=exact" })
       });
       if (!res.ok) throw new Error("HTTP " + res.status);
       const rows = await res.json();
+      // 从 Content-Range（形如 0-29/43）取总数，算总页数
+      let total = rows.length ? offset + rows.length : 0;
+      const range = res.headers.get("Content-Range");
+      const slash = range && range.lastIndexOf("/");
+      if (slash >= 0) {
+        const n = parseInt(range.slice(slash + 1), 10);
+        if (!isNaN(n)) total = n;
+      }
+      const totalPages = Math.max(1, Math.ceil(total / NOTE_LIMIT));
+      if (notePage > totalPages) { notePage = totalPages; return loadMessages(notePage); }
       if (!rows.length) {
-        list.innerHTML = '<p class="notes__state">还没有留言，来贴第一张吧 ♨</p>';
+        list.innerHTML = '<p class="notes__state">还没有留言，来贴第一张吧 ♨</p>' + pagerHtml(notePage, totalPages);
         return;
       }
-      list.innerHTML = rows.map(noteHtml).join("") +
-        (rows.length === NOTE_LIMIT ? '<p class="notes__more">仅显示最近 ' + NOTE_LIMIT + " 条留言</p>" : "");
+      list.innerHTML = rows.map(noteHtml).join("") + pagerHtml(notePage, totalPages);
     } catch (err) {
       list.innerHTML = '<p class="notes__state notes__state--err">留言读取失败，检查网络后重试</p>';
     }
@@ -302,7 +325,7 @@
       textEl.value = "";
       if (fileEl) { fileEl.value = ""; setPreview(null); }
       toast("贴好啦 ♨");
-      await loadMessages();
+      await loadMessages(1);   // 新留言排最前，回到第一页
     } catch (err) {
       toast(err && err.message && /图片|太大|格式/.test(err.message) ? err.message : "发送失败，请稍后再试");
     } finally {
@@ -334,6 +357,13 @@
   function bindGuestbook() {
     const form = $("#noteForm");
     if (form) form.addEventListener("submit", postMessage);
+    // 翻页按钮（列表重绘，用事件委托）
+    const list = $("#noteList");
+    if (list) list.addEventListener("click", (e) => {
+      const btn = e.target && e.target.closest && e.target.closest(".pager__btn");
+      if (!btn || btn.disabled) return;
+      loadMessages(btn.dataset.page === "prev" ? notePage - 1 : notePage + 1);
+    });
     const fileEl = $("#noteImage");
     if (fileEl) fileEl.addEventListener("change", () => setPreview(fileEl.files && fileEl.files[0]));
     const clear = $("#noteImageClear");
@@ -408,7 +438,7 @@
     });
     currentPage = id;
     window.scrollTo({ top: 0, behavior: "instant" in window ? "instant" : "auto" });
-    if (id === "food") loadMessages();
+    if (id === "food") loadMessages(1);
   }
 
   function toast(msg) {
